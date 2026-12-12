@@ -27,6 +27,7 @@ Si le module sépare une URL de base et un chemin, utiliser respectivement `http
 | Heure | `{"mode":"clock"}` |
 | Minuterie 5 min | `{"mode":"timer","seconds":300}` |
 | Nouvel An suisse 2027 | `{"mode":"countdown","target":"2027-01-01T00:00:00+01:00"}` |
+| Nouvel An avec message | `{"mode":"countdown","target":"2027-01-01T00:00:00+01:00","end_message":"Bonne année !"}` |
 | Mire | `{"mode":"test"}` |
 | Prolonger sans redémarrer le compteur | `{"mode":"keepalive"}` |
 
@@ -55,6 +56,7 @@ Ajouter une connexion **Generic: OSC**, transport **UDP**, hôte `192.168.1.50`,
 | `/show/clock` | aucun | `,` |
 | `/show/timer` | entier `300` ou flottant `300.0` | `,i` ou `,f` |
 | `/show/countdown` | chaîne `2027-01-01T00:00:00+01:00` | `,s` |
+| `/show/countdown` avec message | date ISO (chaîne), puis texte de fin (chaîne) | `,ss` |
 | `/show/test` | aucun | `,` |
 | `/show/keepalive` | aucun | `,` |
 
@@ -74,7 +76,9 @@ python3 send_osc.py 192.168.1.50 /show/timer 300
 
 ## Maintenir l’heure, un compteur ou la mire
 
-Tous ces modes s’éteignent selon `off_time`, **STOP SHOW compris**. Trois possibilités :
+Pour le prochain Nouvel An, lire `next_new_year` dans `GET /api/state` avant le lancement. Avec un message de fin non vide, le compte à rebours reste affiché jusqu’à la cible. Le délai au noir commence sur le message final. Une commande de remplacement annule le message prévu.
+
+Dans les autres cas, les modes s’éteignent selon `off_time`, **STOP SHOW compris**. Trois possibilités :
 
 1. Mettre `off_time` à **0** pour désactiver le retour au noir, y compris pour STOP SHOW.
 2. Choisir un délai adapté dans les réglages (par exemple 3 600 secondes), puis envoyer la consigne.

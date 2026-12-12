@@ -160,7 +160,7 @@ class App:
         with self.lock:
             new = settings(self.config, data)
             save_json(self.config_path, new)
-            if self.cue['mode'] != 'black' and (self.deadline is None or self.mono() < self.deadline):
+            if not self.cue.get('end_message') and self.cue['mode'] != 'black' and (self.deadline is None or self.mono() < self.deadline):
                 if new['off_time'] == 0:
                     self.deadline = None
                 elif self.config['off_time'] == 0:
@@ -173,13 +173,13 @@ class App:
         if not isinstance(data, dict):
             raise ValueError('Objet JSON attendu.')
         mode = data.get('mode')
-        allowed = {'mode', 'text'} if mode in ('text', 'stop') else {'mode', 'seconds'} if mode == 'timer' else {'mode', 'target'} if mode == 'countdown' else {'mode'}
+        allowed = {'mode', 'text'} if mode in ('text', 'stop') else {'mode', 'seconds'} if mode == 'timer' else {'mode', 'target', 'end_message'} if mode == 'countdown' else {'mode'}
         if set(data) - allowed:
             raise ValueError('Champ inconnu pour cette commande.')
         with self.lock:
             now = self.mono()
             if mode == 'keepalive':
-                if self.cue['mode'] != 'black' and (self.deadline is None or now < self.deadline):
+                if not self.cue.get('end_message') and self.cue['mode'] != 'black' and (self.deadline is None or now < self.deadline):
                     self.deadline = now + self.config['off_time'] if self.config['off_time'] else None
                 return self.snapshot()
             cue = dict(mode=mode, text='')
@@ -202,23 +202,42 @@ class App:
                 if target.timestamp() <= self.wall():
                     raise ValueError('La cible doit être future.')
                 cue['target'] = target.timestamp()
+                message = data.get('end_message', '')
+                if not isinstance(message, str) or len(message) > 8000:
+                    raise ValueError('Message de fin invalide (8 000 caractères maximum).')
+                if message.strip():
+                    cue['end_message'] = message
             elif mode not in ('black', 'clock', 'test'):
                 raise ValueError('Commande inconnue.')
             self.cue = cue
             self.deadline = (now + self.config['off_time'] if self.config['off_time'] else None) if mode != 'black' else 0
+            if cue.get('end_message'):
+                # Le délai au noir commence à l’apparition du message final.
+                self.deadline = None
             self.revision += 1
             return self.snapshot()
+
+    def finish_countdown(self, now, wall):
+        if self.cue.get('end_message') and wall >= self.cue['target']:
+            delay = self.config['off_time']
+            self.deadline = now + delay if delay else None
+            self.cue = dict(mode='text', text=self.cue['end_message'])
+            self.revision += 1
 
     def snapshot(self):
         with self.lock:
             now, wall = self.mono(), self.wall()
+            self.finish_countdown(now, wall)
+            zone = ZoneInfo(self.config['timezone'])
+            year = dt.datetime.fromtimestamp(wall, zone).year
+            next_year = dt.datetime(year + 1, 1, 1, tzinfo=zone).isoformat()
             remaining = None if self.deadline is None else max(0, self.deadline - now)
             cue = copy.deepcopy(self.cue) if remaining is None or remaining > 0 else dict(mode='black', text='')
             if cue['mode'] == 'timer':
                 cue['remaining'] = max(0, cue.pop('timer_end') - now)
             if cue['mode'] == 'countdown':
                 cue['remaining'] = max(0, cue['target'] - wall)
-            return dict(cue=cue, remaining=remaining, server_time=wall, revision=self.revision,
+            return dict(cue=cue, next_new_year=next_year, remaining=remaining, server_time=wall, revision=self.revision,
                         config={k: v for k, v in self.config.items() if k != 'hdmi'})
 
     def hdmi_test(self, data):
@@ -248,6 +267,7 @@ class App:
 
     def tick(self):
         with self.lock:
+            self.finish_countdown(self.mono(), self.wall())
             if self.pending and self.mono() >= self.pending['until']:
                 try:
                     self.hardware.apply(self.pending['old'])
@@ -306,6 +326,8 @@ def osc_command(app, packet):
     address, args = decode_osc(packet)
     mode = address[6:]
     count = 1 if mode in ('text', 'timer', 'countdown') else 0
+    if mode == 'countdown' and len(args) == 2:
+        return app.command(dict(mode=mode, target=args[0], end_message=args[1]))
     if mode == 'stop' and len(args) == 1:
         count = 1
     if len(args) != count:
@@ -331,7 +353,7 @@ class OSCHandler(socketserver.BaseRequestHandler):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'StopShow/1.5'
+    server_version = 'StopShow/1.6'
     def setup(self):
         super().setup()
         self.connection.settimeout(5)

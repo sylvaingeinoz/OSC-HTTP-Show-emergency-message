@@ -1,6 +1,6 @@
 # Guide complet — STOP SHOW
 
-Version 1.5 · interface et documentation en français · 12 décembre 2026.
+Version 1.6 · interface et documentation en français · 12 décembre 2026.
 
 Une télévision HDMI affiche les consignes envoyées depuis la régie web ou Bitfocus Companion. Le Pi ouvre automatiquement une session graphique dédiée, sur fond noir, avec Chromium plein écran. Aucun bureau ni panneau n’est lancé dans cette session. Aucun clavier n’est nécessaire après la préparation de la carte et l’installation par SSH.
 
@@ -35,7 +35,7 @@ Ouvrir [la régie locale](http://127.0.0.1:8080) ; aucun identifiant ni clé n�
 | Mire | « TV INFO CAST » en grand au centre, cadre, croix discrète, trois plages de gris et repères discrets pour préparer l’écran. |
 | Témoin | Optionnel, désactivé par défaut. Petit point vert même au noir ; ambre en cas de perte de liaison au service. |
 
-**Retour au noir : 15 secondes par défaut.** Chaque consigne valide reçue remplace la précédente et repart pour le délai complet. STOP SHOW respecte exactement cette règle et ne possède aucun verrouillage. La mire, l’horloge et les compteurs suivent aussi le délai. Les lectures d’état ne réarment rien. **0 désactive le retour automatique au noir, même pour STOP SHOW et une consigne déjà visible.** Repasser de 0 à un délai positif démarre ce délai pour la consigne visible. Changer entre deux délais positifs ne réarme pas la consigne en cours. Une consigne déjà éteinte ne réapparaît pas. Une commande invalide ne change pas l’affichage.
+**Retour au noir : 15 secondes par défaut.** Chaque consigne valide reçue remplace la précédente et repart pour le délai complet. STOP SHOW respecte exactement cette règle et ne possède aucun verrouillage. La mire, l’horloge et les compteurs suivent aussi le délai, sauf pendant un compte à rebours avec message final. Les lectures d’état ne réarment rien. **0 désactive le retour automatique au noir, même pour STOP SHOW et une consigne déjà visible.** Repasser de 0 à un délai positif démarre ce délai pour la consigne visible. Changer entre deux délais positifs ne réarme pas la consigne en cours. Une consigne déjà éteinte ne réapparaît pas. Une commande invalide ne change pas l’affichage.
 
 « Prolonger la consigne actuelle » / `keepalive` repart pour un délai complet sans remettre à zéro la minuterie ou la cible. Il ne ressuscite pas une consigne déjà éteinte. Pour garder une horloge, une mire ou un compteur pendant longtemps, mettre le délai à 0, augmenter le délai avant de l’envoyer, ou envoyer `keepalive` périodiquement, par exemple toutes les 5 secondes pour un délai de 15 secondes. Ne pas répéter `timer` : cela redémarrerait la durée.
 
@@ -82,6 +82,10 @@ Le Pi 5 peut prendre en charge des sorties allant jusqu’à 4K à 60 Hz, mais l
 La mire indique les dimensions de la zone du navigateur, pas une mesure de la fréquence physique. L’aperçu de la régie n’est pas une capture HDMI ; il ne montre pas la transformation de sortie. Les rotations du bureau avant lancement, l’overscan de la TV, HDR, CEC et la gestion de plusieurs écrans ne sont pas administrés par cette version. Régler la TV en affichage intégral / sans zoom et désactiver sa propre veille automatique avant la représentation.
 
 ## Heure cible, notamment minuit au Nouvel An
+
+La régie propose le 1er janvier suivant à minuit dans le fuseau enregistré sur le Pi. Le bouton **Prochain Nouvel An** rétablit cette cible après une modification manuelle.
+
+Le champ **Message à afficher à zéro** est facultatif. Si vous saisissez un texte avant le lancement, le décompte reste visible jusqu’à la cible. À zéro, le Pi affiche ce texte avec le style des messages et démarre le délai au noir. Avec un délai de 0, le message reste affiché. Vous pouvez fermer la régie après le lancement. Une autre consigne (y compris STOP SHOW ou noir) ou un redémarrage annule le décompte et son message. Sans texte de fin, le délai habituel s’applique dès le lancement et le compteur s’arrête à zéro s’il est encore visible.
 
 Pour minuit en Suisse entre le 31 décembre 2026 et le 1er janvier 2027 :
 

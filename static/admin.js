@@ -60,7 +60,21 @@ $('send').onclick = () => action(() => command({mode: 'text', text: $('message')
 $('resume').onclick = () => action(() => command({mode: 'text', text: 'REPRISE'}));
 for (const mode of ['stop', 'black', 'clock', 'test', 'keepalive']) $(mode).onclick = () => action(() => command({mode}));
 $('timer').onclick = () => action(() => command({mode: 'timer', seconds: Number($('seconds').value)}));
-$('countdown').onclick = () => action(() => command({mode: 'countdown', target: $('target').value}));
+let nextYear = '', customTarget = false;
+$('target').oninput = () => { customTarget = true; };
+$('new-year').onclick = () => {
+  customTarget = false;
+  $('target').value = nextYear;
+};
+const emptyHelp = $('end-help').textContent;
+$('end-message').oninput = () => {
+  $('end-help').textContent = $('end-message').value.trim()
+    ? 'Le décompte reste visible jusqu’à zéro. Le délai au noir démarre alors sur le message. Une autre consigne annule le décompte.'
+    : emptyHelp;
+};
+$('countdown').onclick = () => action(() => command({
+  mode: 'countdown', target: $('target').value.trim(), end_message: $('end-message').value
+}));
 $('settings').onsubmit = event => { event.preventDefault(); action(async () => {
   const data = formSettings();
   for (const mode of modesWithStyle) {
@@ -97,8 +111,14 @@ const labels = {black: 'Écran noir', text: 'Message', stop: 'STOP SHOW', clock:
 async function status() {
   try {
     const r = await fetch('/api/state', {signal: AbortSignal.timeout(1500)}); if (!r.ok) throw new Error(); const s = await r.json();
+    if (s.next_new_year && nextYear !== s.next_new_year) {
+      nextYear = s.next_new_year;
+      if (!customTarget) $('target').value = nextYear;
+      $('new-year').disabled = false;
+      $('end-message').placeholder = 'Bonne année ' + nextYear.slice(0, 4) + ' !';
+    }
     $('connection').textContent = '● Service en ligne'; $('connection').className = 'badge';
-    $('mode-label').textContent = labels[s.cue.mode]; $('off-label').textContent = s.cue.mode === 'black' ? 'Aucune consigne' : s.remaining === null ? 'Retour au noir désactivé' : 'Noir dans ' + Math.ceil(s.remaining) + ' s';
+    $('mode-label').textContent = labels[s.cue.mode]; $('off-label').textContent = s.cue.mode === 'black' ? 'Aucune consigne' : s.cue.end_message ? 'Message prévu à zéro' : s.remaining === null ? 'Retour au noir désactivé' : 'Noir dans ' + Math.ceil(s.remaining) + ' s';
   } catch (_) { $('connection').textContent = '● Liaison perdue'; $('connection').className = 'badge offline'; $('off-label').textContent = 'État indisponible'; }
   if (confirmUntil && performance.now() >= confirmUntil) { confirmUntil = 0; $('confirm-hdmi').disabled = true; notice('Délai de confirmation terminé. Détectez les modes pour vérifier le retour arrière.'); }
   setTimeout(status, 500);
@@ -140,7 +160,7 @@ const remoteCommands = [
  ['Noir immédiat', 'Efface la consigne. Le signal HDMI reste actif.', {mode:'black'}, '/show/black', 'Aucun argument'],
  ['Heure', 'Affiche l’heure du Pi dans le fuseau choisi.', {mode:'clock'}, '/show/clock', 'Aucun argument'],
  ['Minuterie', 'Démarre un décompte en secondes (0 à 604 800), arrêté à zéro.', {mode:'timer',seconds:300}, '/show/timer', 'Un entier (i) ou flottant (f) : 300'],
- ['Compte à rebours', 'Décompte vers une date future avec décalage UTC obligatoire.', {mode:'countdown',target:'2027-01-01T00:00:00+01:00'}, '/show/countdown', 'Une chaîne (s) : 2027-01-01T00:00:00+01:00'],
+ ['Compte à rebours', 'Décompte vers une date future avec décalage UTC obligatoire.', {mode:'countdown',target:'2027-01-01T00:00:00+01:00',end_message:'Bonne année !'}, '/show/countdown', 'Date ISO (s), puis message de fin facultatif (s)'],
  ['Mire', 'Affiche TV INFO CAST, le cadre, les repères et les adresses réseau.', {mode:'test'}, '/show/test', 'Aucun argument'],
  ['Prolonger', 'Réarme le délai au noir sans redémarrer le compteur ; ne réactive pas une consigne éteinte.', {mode:'keepalive'}, '/show/keepalive', 'Aucun argument']
 ];
@@ -177,7 +197,7 @@ function renderRemoteDoc() {
   docNode('p','Aucun compte, clé ou en-tête Authorization. Utilisez le réseau de régie. Dans Companion : Generic HTTP Requests ou Generic OSC (UDP).',root);
   docNode('h3','Commandes d’affichage · HTTP',root);
   docNode('p',`Méthode POST · URL ${base}/api/command · Content-Type: application/json. Le corps JSON détermine la commande.`,root);
-  docTable(root,['Commande','Rôle','Corps JSON'],remoteCommands.map(c => [c[0],c[1],JSON.stringify(c[2])]));
+  docTable(root,['Commande','Rôle','Corps JSON'],remoteCommands.map(c => [c[0],c[1],JSON.stringify(c[2].mode === 'countdown' && nextYear ? {...c[2],target:nextYear} : c[2])]));
   docNode('h3','Exemple HTTP',root);
   docNode('pre',`curl --fail-with-body -X POST '${base}/api/command' \\\n  -H 'Content-Type: application/json' \\\n  --data '{"mode":"stop"}'`,root);
   docNode('p','Le texte reste du texte brut. Dans JSON, un retour à la ligne s’écrit \\n et un guillemet s’écrit \\". Une réponse 200 confirme la réception par le service, pas l’image réelle sur la TV. Erreurs : 400 commande invalide, 413 corps trop grand, 415 type de contenu incorrect, 503 HDMI indisponible.',root);
@@ -187,7 +207,7 @@ function renderRemoteDoc() {
   docNode('p','Types OSC : s = chaîne UTF-8, i = entier 32 bits, f = flottant 32 bits. Messages OSC simples uniquement ; aucun bundle ni timetag. Maximum 16 384 octets. Pas d’accusé de réception OSC ni de feedback. HTTP est préférable si vous voulez confirmer la réception logicielle.',root);
   docNode('h3','Délai au noir et compteurs',root);
   docNode('p','Chaque nouvelle consigne remplace la précédente et réarme le délai, STOP SHOW compris. Retour au noir = 0 désactive ce délai pour tous les modes. Sinon, keepalive prolonge une consigne encore active. Ne répétez pas timer pour maintenir l’image : cela redémarre la minuterie. La perte du service fait passer l’afficheur au noir même avec un délai à 0.',root);
-  docNode('p','Le compte à rebours utilise l’heure du Pi : vérifiez sa synchronisation et choisissez une date future. L’exemple du 1er janvier 2027 doit être adapté après cette date. STOP SHOW n’a pas de priorité persistante ; la dernière commande reçue gagne.',root);
+  docNode('p','Le compte à rebours utilise l’heure du Pi : vérifiez sa synchronisation et choisissez une date future. Avec end_message, le décompte reste visible jusqu’à zéro, puis le message prend le relais avec le délai habituel. Une nouvelle consigne annule le décompte. STOP SHOW n’a pas de priorité persistante ; la dernière commande reçue gagne.',root);
   docNode('h3','Autres opérations HTTP',root);
   docTable(root,['Méthode','Chemin','Rôle','Corps JSON'],remoteEndpoints);
   docNode('p','Réglages : off_time 0–86400 s ; indicator true/false ; font sans/serif/mono ; size 24–400 ; timezone nom IANA (Europe/Zurich) ; blink_ms 500–3000. brightness règle la luminosité de 0 à 100 %. stop_full (true/false) conserve STOP SHOW à pleine luminosité. Pour text, clock, timer et countdown, ajouter _color (#RRGGBB), _size (24 à 400) ou _auto (true/false). Exemple : {"clock_color":"#ffcc00","clock_auto":true}. Le réglage historique size réinitialise les quatre tailles manuelles. Passer à 0 désactive immédiatement le délai d’une consigne visible ; repasser à un délai positif le réactive. Entre deux délais positifs, le changement vaut pour la prochaine commande ou prolongation.',root);

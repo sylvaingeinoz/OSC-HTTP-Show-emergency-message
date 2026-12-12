@@ -142,6 +142,51 @@ class CoreTests(unittest.TestCase):
         self.wall += 10000
         self.now += 2
         self.assertEqual(self.app.snapshot()['cue']['remaining'], 298)
+    def test_new_year_uses_pi_timezone_and_midnight_offset(self):
+        from datetime import datetime
+        self.wall = datetime.fromisoformat('2026-07-01T12:00:00+00:00').timestamp()
+        self.assertEqual(self.app.snapshot()['next_new_year'], '2027-01-01T00:00:00+01:00')
+        self.wall = datetime.fromisoformat('2026-12-31T23:00:00+00:00').timestamp()
+        self.assertEqual(self.app.snapshot()['next_new_year'], '2028-01-01T00:00:00+01:00')
+        self.app.configure(dict(timezone='America/New_York'))
+        self.assertEqual(self.app.snapshot()['next_new_year'], '2027-01-01T00:00:00-05:00')
+
+    def test_midnight_message_and_black_delay(self):
+        target = self.app.snapshot()['next_new_year']
+        result = osc_command(self.app, osc('/show/countdown', target, 'Bonne année !'))
+        self.wall = result['cue']['target'] - 1
+        self.now += 500
+        self.app.command(dict(mode='keepalive'))
+        self.app.configure(dict(off_time=0))
+        self.app.configure(dict(off_time=5))
+        self.assertIsNone(self.app.snapshot()['remaining'])
+        self.wall += 1
+        self.app.tick()
+        state = self.app.snapshot()
+        self.assertEqual(state['cue'], dict(mode='text', text='Bonne année !'))
+        self.assertEqual(state['remaining'], 5)
+        self.now += 5
+        self.assertEqual(self.app.snapshot()['cue']['mode'], 'black')
+
+    def test_end_message_cancellation_and_permanent_display(self):
+        for mode in ['stop', 'black', None]:
+            self.app.configure(dict(off_time=0))
+            target = self.app.snapshot()['next_new_year']
+            result = self.app.command(dict(mode='countdown', target=target, end_message='Bravo'))
+            if mode:
+                self.app.command(dict(mode=mode))
+            self.wall = result['cue']['target'] + 1
+            self.app.tick()
+            self.now += 600
+            self.assertEqual(self.app.snapshot()['cue']['mode'], mode or 'text')
+
+    def test_invalid_end_message_preserves_previous_cue(self):
+        self.app.command(dict(mode='stop'))
+        for message in [123, 'x' * 8001]:
+            with self.assertRaises(ValueError):
+                self.app.command(dict(mode='countdown', target=self.app.snapshot()['next_new_year'], end_message=message))
+        self.assertEqual(self.app.snapshot()['cue']['mode'], 'stop')
+
     def test_target_requires_offset_and_stops_at_zero(self):
         for target in ['2027-01-01T00:00:00', '2000-01-01T00:00:00Z', 'minuit', None]:
             with self.assertRaises(ValueError): self.app.command(dict(mode='countdown', target=target))
