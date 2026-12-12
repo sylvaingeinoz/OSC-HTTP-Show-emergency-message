@@ -44,6 +44,28 @@ class CoreTests(unittest.TestCase):
         self.hw = Hardware()
         self.app = App(self.tmp.name, hardware=self.hw, mono=lambda: self.now, wall=lambda: self.wall)
     def tearDown(self): self.tmp.cleanup()
+    def test_style_migration_and_independent_settings(self):
+        self.app.config_path.write_text('{"size":180,"off_time":0}')
+        app = App(self.tmp.name)
+        self.assertEqual(app.config['clock_size'], 180)
+        app.configure(dict(text_size=90, timer_auto=True, countdown_color='#d2f67b',
+                           stop_full=False, brightness=0))
+        c = App(self.tmp.name).snapshot()['config']
+        self.assertEqual((c['text_size'], c['clock_size'], c['off_time']), (90,180,0))
+        self.assertTrue(c['timer_auto'])
+        self.assertFalse(c['clock_auto'])
+        self.assertEqual(c['countdown_color'], '#d2f67b')
+        self.assertFalse(c['stop_full'])
+        self.assertEqual(c['brightness'], 0)
+
+    def test_invalid_styles_rejected_together(self):
+        before = self.app.snapshot()['config']
+        for patch in [dict(text_color='red'), dict(stop_full=1), dict(clock_auto='true'),
+                      dict(timer_size=0), dict(countdown_size=401), dict(brightness=101)]:
+            with self.assertRaises(ValueError):
+                self.app.configure(dict(off_time=0, **patch))
+        self.assertEqual(before, self.app.snapshot()['config'])
+
     def test_boot_black_without_token(self):
         self.assertEqual(self.app.snapshot()['cue']['mode'], 'black')
         self.assertFalse((Path(self.tmp.name) / 'token').exists())

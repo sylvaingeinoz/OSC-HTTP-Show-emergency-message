@@ -1,6 +1,6 @@
 # Guide complet — STOP SHOW
 
-Version 1.4 · interface et documentation en français · 26 novembre 2026.
+Version 1.5 · interface et documentation en français · 12 décembre 2026.
 
 Une télévision HDMI affiche les consignes envoyées depuis la régie web ou Bitfocus Companion. Le Pi ouvre automatiquement une session graphique dédiée, sur fond noir, avec Chromium plein écran. Aucun bureau ni panneau n’est lancé dans cette session. Aucun clavier n’est nécessaire après la préparation de la carte et l’installation par SSH.
 
@@ -167,3 +167,13 @@ Le panneau **Accès à distance** affiche les IPv4 détectées sur le Pi et son 
 Le nom `.local` est construit à partir du nom d’hôte ; son affichage ne confirme pas que mDNS fonctionne sur votre réseau. mDNS/Avahi et sa résolution sur l’ordinateur de régie doivent être disponibles. Sinon, utiliser l’IP. Les adresses appartiennent au Pi (ou à l’ordinateur hébergeant le service), pas au téléphone qui consulte la page.
 
 **Documentation OSC / HTTP** ouvre une fenêtre avec toutes les commandes d’affichage, leurs effets, les corps JSON, les chemins et arguments OSC, les réglages, les opérations HDMI, les diagnostics et les mises à jour. Le bouton **Fermer** ou la touche Échap referme la fenêtre. L’ouverture de cette documentation n’envoie aucune consigne.
+
+## Régie et rendu à l’écran (1.5)
+
+Préparez le texte en haut, puis cliquez sur **Afficher le message** pour l’envoyer. Le retour écran montre la consigne en cours. **Passer au noir** l’efface. **STOP SHOW** reste disponible à droite des autres consignes et via OSC. Les informations réseau et la documentation sont en bas de page.
+
+Dans **Rendu à l’écran**, chaque catégorie dispose de sa couleur, de sa taille manuelle (24 à 400 pixels à 1080p) et de sa case **Auto taille max**. Les messages et REPRISE partagent leur style. L’heure, la minuterie et le compte à rebours ont chacun le leur. Les anciennes installations reprennent la taille existante avec le mode automatique désactivé. Le mode automatique ignore la taille manuelle et conserve une marge de 3 % sur chaque bord. Les compteurs restent sur une ligne. Les mots du message peuvent passer à la ligne suivante.
+
+La luminosité agit sur toute l’image, y compris la mire et le témoin, sans modifier le rétroéclairage du téléviseur. À 0 %, l’image devient noire. Par défaut, STOP SHOW conserve sa luminosité maximale et son clignotement rouge, quelle que soit l’origine de la commande. Décochez **Ignorer la luminosité pour STOP SHOW** pour lui appliquer aussi le réglage global.
+
+Les changements de couleur, de taille, de police et de luminosité s’affichent dans l’aperçu sur la consigne active. **Enregistrer les réglages** les applique à la sortie de scène. **Annuler les changements** recharge les valeurs enregistrées.

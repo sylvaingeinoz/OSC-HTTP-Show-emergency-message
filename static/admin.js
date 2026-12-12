@@ -10,9 +10,51 @@ async function api(path, body) {
 }
 async function action(fn) { try { await fn(); } catch (e) { notice(e.message, true); } }
 async function command(data) { await api('command', data); notice(data.mode === 'black' ? 'Écran au noir.' : 'Consigne transmise.'); }
+const modesWithStyle = ['text','clock','timer','countdown'];
+const previewFrame = document.querySelector('iframe');
+let dirty = false;
+function formSettings() {
+  const data = {};
+  for (const field of $('settings').querySelectorAll('input, select')) {
+    data[field.id] = field.type === 'checkbox' ? field.checked :
+      ['range','number'].includes(field.type) ? Number(field.value) : field.value.trim();
+  }
+  return data;
+}
+function syncPreview() {
+  for (const mode of modesWithStyle) $(mode + '_size').disabled = $(mode + '_auto').checked;
+  $('percent').value = $('brightness').value + ' %';
+  $('preview-state').textContent = dirty ? '● APERÇU DES RÉGLAGES' : '● EN DIRECT';
+  const data = formSettings();
+  const settings = {brightness:data.brightness, stop_full:data.stop_full, font:data.font};
+  for (const mode of modesWithStyle) {
+    for (const key of ['_auto','_color','_size']) settings[mode+key] = data[mode+key];
+  }
+  previewFrame.contentWindow.postMessage({type:'preview',settings:dirty ? settings : null}, location.origin);
+}
 async function loadSettings() {
   const s = await api('settings');
-  for (const [name, value] of Object.entries(s)) if ($(name)) { if (name === 'indicator') $(name).checked = value; else $(name).value = value; }
+  for (const field of $('settings').querySelectorAll('input, select')) {
+    if (field.type === 'checkbox') field.checked = s[field.id];
+    else field.value = s[field.id];
+  }
+  dirty = false;
+  syncPreview();
+}
+$('settings').oninput = () => {
+  dirty = true;
+  $('save-state').textContent = 'Modifications non enregistrées';
+  syncPreview();
+};
+$('cancel').onclick = () => action(async () => { await loadSettings(); $('save-state').textContent = ''; });
+for (const mode of ['timer','countdown']) {
+  $(mode+'-toggle').onclick = () => {
+    const open = $(mode+'-box').hidden;
+    for (const item of ['timer','countdown']) {
+      $(item+'-box').hidden = !open || item !== mode;
+      $(item+'-toggle').setAttribute('aria-expanded', String(open && item === mode));
+    }
+  };
 }
 $('send').onclick = () => action(() => command({mode: 'text', text: $('message').value}));
 $('resume').onclick = () => action(() => command({mode: 'text', text: 'REPRISE'}));
@@ -20,8 +62,14 @@ for (const mode of ['stop', 'black', 'clock', 'test', 'keepalive']) $(mode).oncl
 $('timer').onclick = () => action(() => command({mode: 'timer', seconds: Number($('seconds').value)}));
 $('countdown').onclick = () => action(() => command({mode: 'countdown', target: $('target').value}));
 $('settings').onsubmit = event => { event.preventDefault(); action(async () => {
-  await api('settings', {off_time: Number($('off_time').value), size: Number($('size').value), font: $('font').value, blink_ms: Number($('blink_ms').value), timezone: $('timezone').value.trim(), indicator: $('indicator').checked});
-  notice('Réglages enregistrés. 0 désactive le retour au noir, y compris pour la consigne en cours.');
+  const data = formSettings();
+  for (const mode of modesWithStyle) {
+    if (data[mode+'_auto'] && !(data[mode+'_size'] >= 24 && data[mode+'_size'] <= 400)) delete data[mode+'_size'];
+  }
+  await api('settings', data);
+  dirty = false;
+  syncPreview();
+  $('save-state').textContent = 'Réglages enregistrés sur la TV.';
 }); };
 function modes() {
   const out = outputs.find(o => o.name === $('output').value);
@@ -142,7 +190,7 @@ function renderRemoteDoc() {
   docNode('p','Le compte à rebours utilise l’heure du Pi : vérifiez sa synchronisation et choisissez une date future. L’exemple du 1er janvier 2027 doit être adapté après cette date. STOP SHOW n’a pas de priorité persistante ; la dernière commande reçue gagne.',root);
   docNode('h3','Autres opérations HTTP',root);
   docTable(root,['Méthode','Chemin','Rôle','Corps JSON'],remoteEndpoints);
-  docNode('p','Réglages : off_time 0–86400 s ; indicator true/false ; font sans/serif/mono ; size 24–400 ; timezone nom IANA (Europe/Zurich) ; blink_ms 500–3000. Passer à 0 désactive immédiatement le délai d’une consigne visible ; repasser à un délai positif le réactive. Entre deux délais positifs, le changement vaut pour la prochaine commande ou prolongation.',root);
+  docNode('p','Réglages : off_time 0–86400 s ; indicator true/false ; font sans/serif/mono ; size 24–400 ; timezone nom IANA (Europe/Zurich) ; blink_ms 500–3000. brightness règle la luminosité de 0 à 100 %. stop_full (true/false) conserve STOP SHOW à pleine luminosité. Pour text, clock, timer et countdown, ajouter _color (#RRGGBB), _size (24 à 400) ou _auto (true/false). Exemple : {"clock_color":"#ffcc00","clock_auto":true}. Le réglage historique size réinitialise les quatre tailles manuelles. Passer à 0 désactive immédiatement le délai d’une consigne visible ; repasser à un délai positif le réactive. Entre deux délais positifs, le changement vaut pour la prochaine commande ou prolongation.',root);
   docNode('p','Transformations HDMI : normal, 90, 180, 270, flipped, flipped-90, flipped-180, flipped-270. Le paramètre mode doit correspondre exactement à une valeur retournée par GET /api/hdmi.',root);
 }
 async function loadNetwork() {

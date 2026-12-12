@@ -22,8 +22,14 @@ from ota import Updates, version, read_json
 from pi.network_info import identity
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT = dict(off_time=15, indicator=False, font='sans', size=120,
+STYLED_MODES = ("text", "clock", "timer", "countdown")
+DEFAULT = dict(brightness=100, stop_full=True, off_time=15, indicator=False, font='sans', size=120,
                timezone='Europe/Zurich', blink_ms=800, hdmi=None)
+for mode in STYLED_MODES:
+    DEFAULT[mode + '_color'] = '#ffffff'
+    DEFAULT[mode + '_size'] = DEFAULT['size']
+    DEFAULT[mode + '_auto'] = False
+
 TRANSFORMS = ('normal', '90', '180', '270', 'flipped', 'flipped-90', 'flipped-180', 'flipped-270')
 
 
@@ -50,6 +56,19 @@ def settings(current, patch):
     c = {**current, **patch}
     number(c['off_time'], 0, 86400, 'Délai au noir')
     number(c['size'], 24, 400, 'Taille')
+    number(c['brightness'], 0, 100, 'Luminosité')
+    if type(c['stop_full']) is not bool:
+        raise ValueError('Option STOP SHOW invalide.')
+    for mode in STYLED_MODES:
+        # Ancien réglage global ou ancien fichier de configuration.
+        if 'size' in patch and mode + '_size' not in patch:
+            c[mode + '_size'] = c['size']
+        number(c[mode + '_size'], 24, 400, 'Taille')
+        color = c[mode + '_color']
+        if not isinstance(color, str) or not re.fullmatch(r'#[a-fA-F0-9]{6}', color):
+            raise ValueError('Couleur attendue au format #RRGGBB.')
+        if type(c[mode + '_auto']) is not bool:
+            raise ValueError('Taille automatique invalide.')
     number(c['blink_ms'], 500, 3000, 'Période de clignotement')
     if type(c['indicator']) is not bool or c['font'] not in ('sans', 'serif', 'mono'):
         raise ValueError('Police ou témoin invalide.')
@@ -312,7 +331,7 @@ class OSCHandler(socketserver.BaseRequestHandler):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'StopShow/1.4'
+    server_version = 'StopShow/1.5'
     def setup(self):
         super().setup()
         self.connection.settimeout(5)

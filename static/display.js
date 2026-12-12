@@ -8,26 +8,40 @@ function duration(seconds) {
   const n = Math.max(0, Math.ceil(seconds));
   return [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60].map(x => String(x).padStart(2, '0')).join(':');
 }
-function fit(text, config) {
-  const key = [text, config.size, config.font, innerWidth, innerHeight].join('|');
+function fit(text, config, mode) {
+  const auto = config[mode + '_auto'];
+  const size = config[mode + '_size'] ?? config.size;
+  content.style.color = config[mode + '_color'] || '';
+  const key = JSON.stringify([text, mode, size, auto, config.font, innerWidth, innerHeight]);
   if (key === fitKey) return;
   fitKey = key;
   content.textContent = text;
   content.style.fontFamily = fonts[config.font];
-  let low = 1, high = config.size * innerHeight / 1080;
+  const numeric = ['clock','timer','countdown'].includes(mode);
+  content.style.whiteSpace = numeric ? 'nowrap' : 'pre-wrap';
+  content.style.width = auto ? '94%' : '92%';
+  content.style.overflowWrap = auto ? 'normal' : 'anywhere';
+  let low = 0, high = auto ? innerHeight : size * innerHeight / 1080;
   // Recherche de la plus grande taille qui montre tout le message sans défilement.
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 16; i++) {
     const mid = (low + high) / 2;
     content.style.fontSize = mid + 'px';
-    if (content.scrollHeight > stage.clientHeight * .88 || content.scrollWidth > content.clientWidth + 1) high = mid;
+    if (content.scrollHeight > stage.clientHeight * (auto ? .94 : .88) || content.scrollWidth > content.clientWidth) high = mid;
     else low = mid;
   }
   content.style.fontSize = low + 'px';
 }
+let preview = null;
+window.addEventListener('message', event => {
+  if (parent !== window && event.source === parent && event.origin === location.origin && event.data?.type === 'preview') {
+    preview = event.data.settings;
+    render();
+  }
+});
 function render() {
   const now = performance.now();
   const online = state && now - received < 2000;
-  const config = state?.config;
+  const config = state && preview ? {...state.config, ...preview} : state?.config;
   const mode = online && now < expires ? state.cue.mode : 'black';
   if (stage.className !== mode) stage.className = mode;
   pilot.hidden = !config?.indicator;
@@ -35,12 +49,14 @@ function render() {
   pattern.hidden = mode !== 'test';
   content.hidden = mode === 'black' || mode === 'test';
   if (!config) return;
+  const level = mode === 'stop' && config.stop_full ? 100 : config.brightness ?? 100;
+  document.body.style.filter = level === 100 ? 'none' : 'brightness(' + level + '%)';
   stage.style.setProperty('--blink', config.blink_ms + 'ms');
   let text = state.cue.text || '';
   const elapsed = (now - received + requestDuration) / 1000;
   if (mode === 'clock') text = new Intl.DateTimeFormat('fr-CH', {timeZone: config.timezone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(new Date((state.server_time + elapsed) * 1000));
   if (mode === 'timer' || mode === 'countdown') text = duration(state.cue.remaining - elapsed);
-  if (!content.hidden) fit(text, config);
+  if (!content.hidden) fit(text, config, mode);
   if (mode === 'test') document.querySelector('#dimensions').textContent = `${innerWidth} × ${innerHeight}`;
 }
 async function poll() {
